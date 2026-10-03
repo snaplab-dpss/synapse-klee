@@ -158,6 +158,62 @@ extern "C" {
 
   /* Get errno value of the current state */
   int klee_get_errno(void);
+
+  /* Call tracing. Called from the function to trace, these record the call
+     into the path's call path, which the klee tool writes out per completed
+     path with --dump-call-traces: klee_trace_ret marks the function, the
+     others describe its arguments, the memory they point to (and fields of
+     it, by byte offset), and extra memory it accesses (klee_trace_extra_ptr).
+     The value of a traced pointee is read when traced (TD_IN) and when the
+     function returns (TD_OUT). Widths are in bytes. */
+  typedef enum TracingDirection {
+    TD_NONE = 0,
+    TD_IN = 1,
+    TD_OUT = 2,
+    TD_BOTH = 3
+  } TracingDirection;
+
+  void klee_trace_ret(void);
+  void klee_trace_param_u16(uint16_t param, const char *name);
+  void klee_trace_param_i32(int32_t param, const char *name);
+  void klee_trace_param_u32(uint32_t param, const char *name);
+  void klee_trace_param_i64(int64_t param, const char *name);
+  void klee_trace_param_u64(uint64_t param, const char *name);
+  void klee_trace_param_ptr(void *ptr, int width, const char *name);
+  void klee_trace_param_ptr_directed(void *ptr, int width, const char *name,
+                                     TracingDirection td);
+  void klee_trace_param_tagged_ptr(void *ptr, int width, const char *name,
+                                   const char *type, TracingDirection td);
+  void klee_trace_param_just_ptr(void *ptr, int width, const char *name);
+  void klee_trace_param_ptr_field_directed(void *ptr, int offset, int width,
+                                           const char *name,
+                                           TracingDirection td);
+  void klee_trace_param_ptr_field_arr_directed(void *ptr, int offset,
+                                               int el_width, int count,
+                                               const char *name,
+                                               TracingDirection td);
+  void klee_trace_param_ptr_nested_field_directed(void *ptr, int base_offset,
+                                                  int offset, int width,
+                                                  const char *name,
+                                                  TracingDirection td);
+  void klee_trace_param_ptr_nested_field_arr_directed(
+      void *ptr, int base_offset, int offset, int el_width, int count,
+      const char *name, TracingDirection td);
+  void klee_trace_extra_ptr(void *ptr, int width, const char *name,
+                            const char *type, TracingDirection td);
+  void klee_trace_extra_ptr_field(void *ptr, int offset, int width,
+                                  const char *name, TracingDirection td);
+  void klee_trace_extra_ptr_field_arr(void *ptr, int offset, int el_width,
+                                      int count, const char *name,
+                                      TracingDirection td);
+  void klee_trace_extra_ptr_nested_field(void *ptr, int base_offset,
+                                         int offset, int width,
+                                         const char *name,
+                                         TracingDirection td);
+  void klee_trace_extra_ptr_nested_field_arr(void *ptr, int base_offset,
+                                             int offset, int el_width,
+                                             int count, const char *name,
+                                             TracingDirection td);
 #ifdef __cplusplus
 }
 #endif

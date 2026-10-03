@@ -2128,7 +2128,13 @@ void Executor::executeInstruction(ExecutionState &state, KInstruction *ki) {
     if (!isVoidReturn) {
       result = eval(ki, 0, state).value;
     }
-    
+
+    // A traced function (klee_trace_*) returns: complete its record.
+    if (!state.callPath.empty() && !state.callPath.back().returned &&
+        state.callPath.back().f == ri->getFunction()) {
+      state.finishTracedCall(isVoidReturn, result);
+    }
+
     if (state.stack.size() <= 1) {
       assert(!caller && "caller set on initial stack frame");
       terminateStateOnExit(state);

@@ -12,6 +12,7 @@
 #include "klee/ADT/KTest.h"
 #include "klee/ADT/TreeStream.h"
 #include "klee/Config/Version.h"
+#include "klee/Core/CallTracing.h"
 #include "klee/Core/Interpreter.h"
 #include "klee/Expr/Expr.h"
 #include "klee/Solver/SolverCmdLine.h"
@@ -102,6 +103,12 @@ namespace {
   WriteKQueries("write-kqueries",
                 cl::desc("Write .kquery files for each test case (default=false)"),
                 cl::cat(TestCaseCat));
+
+  cl::opt<bool>
+  DumpCallTraces("dump-call-traces",
+                 cl::desc("Write .call_path files for each test case: the calls "
+                          "traced with klee_trace_* (default=false)"),
+                 cl::cat(TestCaseCat));
 
   cl::opt<bool>
   WriteSMT2s("write-smt2s",
@@ -662,6 +669,12 @@ void KleeHandler::processTestCase(const ExecutionState &state,
       auto f = openTestFile("kquery", test_id);
       if (f)
         *f << constraints;
+    }
+
+    if (DumpCallTraces && !errorMessage) {
+      auto f = openTestFile("call_path", test_id);
+      if (f)
+        dumpCallPath(state, *f);
     }
 
     if (WriteCVCs) {

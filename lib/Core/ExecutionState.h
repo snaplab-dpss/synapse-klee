@@ -11,6 +11,7 @@
 #define KLEE_EXECUTIONSTATE_H
 
 #include "AddressSpace.h"
+#include "klee/Core/CallTracing.h"
 #include "MemoryManager.h"
 #include "MergeHandler.h"
 
@@ -248,6 +249,9 @@ public:
   /// @brief Disables forking for this state. Set by user code
   bool forkDisabled = false;
 
+  /// @brief The calls traced so far on this path (klee_trace_*), in order
+  std::vector<CallInfo> callPath;
+
   /// @brief Mapping symbolic address expressions to concrete base addresses
   using base_addrs_t = std::map<ref<Expr>, ref<ConstantExpr>>;
   base_addrs_t base_addrs;
@@ -288,6 +292,54 @@ public:
 
   std::uint32_t getID() const { return id; };
   void setID() { id = nextID++; };
+
+  /// Call tracing (CallTracing.cpp): what the klee_trace_* intrinsics
+  /// record about the function the top frame belongs to. Widths are in bits,
+  /// offsets in bytes; the pointers are concrete.
+  ref<Expr> readMemoryChunk(uint64_t address, Expr::Width width) const;
+  void traceRet();
+  void traceArgValue(ref<Expr> val, const std::string &name);
+  void traceArgPtr(ref<Expr> ptr, Expr::Width width, const std::string &name,
+                   const std::string &type, bool traceIn, bool traceOut);
+  void traceArgPtrField(ref<Expr> ptr, int offset, Expr::Width width,
+                        const std::string &name, bool traceIn, bool traceOut);
+  void traceArgPtrFieldArr(ref<Expr> ptr, int offset, Expr::Width elemWidth,
+                           int count, const std::string &name, bool traceIn,
+                           bool traceOut);
+  void traceArgPtrNestedField(ref<Expr> ptr, int baseOffset, int offset,
+                              Expr::Width width, const std::string &name,
+                              bool traceIn, bool traceOut);
+  void traceArgPtrNestedFieldArr(ref<Expr> ptr, int baseOffset, int offset,
+                                 Expr::Width elemWidth, int count,
+                                 const std::string &name, bool traceIn,
+                                 bool traceOut);
+  void traceExtraPtr(uint64_t ptr, Expr::Width width, const std::string &name,
+                     const std::string &type, bool traceIn, bool traceOut);
+  void traceExtraPtrField(uint64_t ptr, int offset, Expr::Width width,
+                          const std::string &name, bool traceIn,
+                          bool traceOut);
+  void traceExtraPtrFieldArr(uint64_t ptr, int offset, Expr::Width elemWidth,
+                             int count, const std::string &name, bool traceIn,
+                             bool traceOut);
+  void traceExtraPtrNestedField(uint64_t ptr, int baseOffset, int offset,
+                                Expr::Width width, const std::string &name,
+                                bool traceIn, bool traceOut);
+  void traceExtraPtrNestedFieldArr(uint64_t ptr, int baseOffset, int offset,
+                                   Expr::Width elemWidth, int count,
+                                   const std::string &name, bool traceIn,
+                                   bool traceOut);
+  /// The traced function returns: read the values it wrote and its result.
+  void finishTracedCall(bool isVoidReturn, ref<Expr> result);
+
+private:
+  CallArg &tracedArgPtr(ref<Expr> ptr);
+  CallExtraPtr &tracedExtraPtr(uint64_t ptr);
+  FieldDescr traceField(uint64_t address, Expr::Width width,
+                        const std::string &name, bool traceIn,
+                        bool traceOut) const;
+  void readFieldsOut(std::map<int, FieldDescr> &fields, uint64_t base) const;
+
+public:
   static std::uint32_t getLastID() { return nextID - 1; };
 };
 

@@ -10,6 +10,7 @@ add_library(kleeCore
   AddressSpace.cpp
   MergeHandler.cpp
   CallPathManager.cpp
+  CallTracing.cpp
   Context.cpp
   CoreStats.cpp
   ExecutionState.cpp

@@ -120,6 +120,25 @@ static constexpr std::array handlerInfo = {
   add("klee_stack_trace", handleStackTrace, false),
   add("klee_warning", handleWarning, false),
   add("klee_warning_once", handleWarningOnce, false),
+  add("klee_trace_ret", handleTraceRet, false),
+  add("klee_trace_param_u16", handleTraceParam, false),
+  add("klee_trace_param_i32", handleTraceParam, false),
+  add("klee_trace_param_u32", handleTraceParam, false),
+  add("klee_trace_param_i64", handleTraceParam, false),
+  add("klee_trace_param_u64", handleTraceParam, false),
+  add("klee_trace_param_ptr", handleTraceParamPtr, false),
+  add("klee_trace_param_ptr_directed", handleTraceParamPtrDirected, false),
+  add("klee_trace_param_tagged_ptr", handleTraceParamTaggedPtr, false),
+  add("klee_trace_param_just_ptr", handleTraceParamJustPtr, false),
+  add("klee_trace_param_ptr_field_directed", handleTraceParamPtrFieldDirected, false),
+  add("klee_trace_param_ptr_field_arr_directed", handleTraceParamPtrFieldArrDirected, false),
+  add("klee_trace_param_ptr_nested_field_directed", handleTraceParamPtrNestedFieldDirected, false),
+  add("klee_trace_param_ptr_nested_field_arr_directed", handleTraceParamPtrNestedFieldArrDirected, false),
+  add("klee_trace_extra_ptr", handleTraceExtraPtr, false),
+  add("klee_trace_extra_ptr_field", handleTraceExtraPtrField, false),
+  add("klee_trace_extra_ptr_field_arr", handleTraceExtraPtrFieldArr, false),
+  add("klee_trace_extra_ptr_nested_field", handleTraceExtraPtrNestedField, false),
+  add("klee_trace_extra_ptr_nested_field_arr", handleTraceExtraPtrNestedFieldArr, false),
   add("malloc", handleMalloc, true),
   add("memalign", handleMemalign, true),
   add("realloc", handleRealloc, true),
@@ -841,3 +860,210 @@ void SpecialFunctionHandler::handleMarkGlobal(ExecutionState &state,
     mo->isGlobal = true;
   }
 }
+
+/* Call tracing (klee_trace_*): every argument but the traced pointer itself
+   and the traced value is a constant: widths, offsets, counts, names and the
+   tracing direction (TD_NONE, TD_IN, TD_OUT, TD_BOTH, see klee.h). */
+
+bool SpecialFunctionHandler::constantArg(ExecutionState &state,
+                                         const ref<Expr> &arg,
+                                         const char *what, uint64_t &value) {
+  if (!isa<klee::ConstantExpr>(arg)) {
+    executor.terminateStateOnUserError(
+        state, llvm::Twine("klee_trace_*: ") + what + " must be a constant");
+    return false;
+  }
+  value = cast<klee::ConstantExpr>(arg)->getZExtValue();
+  return true;
+}
+
+bool SpecialFunctionHandler::tracingDirection(ExecutionState &state,
+                                              const ref<Expr> &arg,
+                                              bool &traceIn, bool &traceOut) {
+  uint64_t direction;
+  if (!constantArg(state, arg, "the tracing direction", direction))
+    return false;
+  if (direction > 3) {
+    executor.terminateStateOnUserError(
+        state, "klee_trace_*: unknown tracing direction");
+    return false;
+  }
+  traceIn = direction & 1;
+  traceOut = direction & 2;
+  return true;
+}
+
+#define CONSTANT_ARG(index, what, value)                                       \
+  uint64_t value;                                                              \
+  if (!constantArg(state, arguments[index], what, value))                      \
+    return;
+#define DIRECTION_ARG(index, traceIn, traceOut)                                \
+  bool traceIn, traceOut;                                                      \
+  if (!tracingDirection(state, arguments[index], traceIn, traceOut))           \
+    return;
+
+void SpecialFunctionHandler::handleTraceRet(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  state.traceRet();
+}
+
+void SpecialFunctionHandler::handleTraceParam(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  state.traceArgValue(arguments[0], readStringAtAddress(state, arguments[1]));
+}
+
+void SpecialFunctionHandler::handleTraceParamPtr(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(1, "the width", width);
+  state.traceArgPtr(arguments[0], width * 8,
+                    readStringAtAddress(state, arguments[2]), "", true, true);
+}
+
+void SpecialFunctionHandler::handleTraceParamPtrDirected(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(1, "the width", width);
+  DIRECTION_ARG(3, traceIn, traceOut);
+  state.traceArgPtr(arguments[0], width * 8,
+                    readStringAtAddress(state, arguments[2]), "", traceIn,
+                    traceOut);
+}
+
+void SpecialFunctionHandler::handleTraceParamTaggedPtr(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(1, "the width", width);
+  DIRECTION_ARG(4, traceIn, traceOut);
+  state.traceArgPtr(arguments[0], width * 8,
+                    readStringAtAddress(state, arguments[2]),
+                    readStringAtAddress(state, arguments[3]), traceIn,
+                    traceOut);
+}
+
+void SpecialFunctionHandler::handleTraceParamJustPtr(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(1, "the width", width);
+  state.traceArgPtr(arguments[0], width * 8,
+                    readStringAtAddress(state, arguments[2]), "", false,
+                    false);
+}
+
+void SpecialFunctionHandler::handleTraceParamPtrFieldDirected(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(1, "the offset", offset);
+  CONSTANT_ARG(2, "the width", width);
+  DIRECTION_ARG(4, traceIn, traceOut);
+  state.traceArgPtrField(arguments[0], offset, width * 8,
+                         readStringAtAddress(state, arguments[3]), traceIn,
+                         traceOut);
+}
+
+void SpecialFunctionHandler::handleTraceParamPtrFieldArrDirected(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(1, "the offset", offset);
+  CONSTANT_ARG(2, "the element width", elemWidth);
+  CONSTANT_ARG(3, "the count", count);
+  DIRECTION_ARG(5, traceIn, traceOut);
+  state.traceArgPtrFieldArr(arguments[0], offset, elemWidth * 8, count,
+                            readStringAtAddress(state, arguments[4]), traceIn,
+                            traceOut);
+}
+
+void SpecialFunctionHandler::handleTraceParamPtrNestedFieldDirected(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(1, "the base offset", baseOffset);
+  CONSTANT_ARG(2, "the offset", offset);
+  CONSTANT_ARG(3, "the width", width);
+  DIRECTION_ARG(5, traceIn, traceOut);
+  state.traceArgPtrNestedField(arguments[0], baseOffset, offset, width * 8,
+                               readStringAtAddress(state, arguments[4]),
+                               traceIn, traceOut);
+}
+
+void SpecialFunctionHandler::handleTraceParamPtrNestedFieldArrDirected(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(1, "the base offset", baseOffset);
+  CONSTANT_ARG(2, "the offset", offset);
+  CONSTANT_ARG(3, "the element width", elemWidth);
+  CONSTANT_ARG(4, "the count", count);
+  DIRECTION_ARG(6, traceIn, traceOut);
+  state.traceArgPtrNestedFieldArr(arguments[0], baseOffset, offset,
+                                  elemWidth * 8, count,
+                                  readStringAtAddress(state, arguments[5]),
+                                  traceIn, traceOut);
+}
+
+void SpecialFunctionHandler::handleTraceExtraPtr(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(0, "the pointer", ptr);
+  CONSTANT_ARG(1, "the width", width);
+  DIRECTION_ARG(4, traceIn, traceOut);
+  state.traceExtraPtr(ptr, width * 8, readStringAtAddress(state, arguments[2]),
+                      readStringAtAddress(state, arguments[3]), traceIn,
+                      traceOut);
+}
+
+void SpecialFunctionHandler::handleTraceExtraPtrField(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(0, "the pointer", ptr);
+  CONSTANT_ARG(1, "the offset", offset);
+  CONSTANT_ARG(2, "the width", width);
+  DIRECTION_ARG(4, traceIn, traceOut);
+  state.traceExtraPtrField(ptr, offset, width * 8,
+                           readStringAtAddress(state, arguments[3]), traceIn,
+                           traceOut);
+}
+
+void SpecialFunctionHandler::handleTraceExtraPtrFieldArr(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(0, "the pointer", ptr);
+  CONSTANT_ARG(1, "the offset", offset);
+  CONSTANT_ARG(2, "the element width", elemWidth);
+  CONSTANT_ARG(3, "the count", count);
+  DIRECTION_ARG(5, traceIn, traceOut);
+  state.traceExtraPtrFieldArr(ptr, offset, elemWidth * 8, count,
+                              readStringAtAddress(state, arguments[4]),
+                              traceIn, traceOut);
+}
+
+void SpecialFunctionHandler::handleTraceExtraPtrNestedField(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(0, "the pointer", ptr);
+  CONSTANT_ARG(1, "the base offset", baseOffset);
+  CONSTANT_ARG(2, "the offset", offset);
+  CONSTANT_ARG(3, "the width", width);
+  DIRECTION_ARG(5, traceIn, traceOut);
+  state.traceExtraPtrNestedField(ptr, baseOffset, offset, width * 8,
+                                 readStringAtAddress(state, arguments[4]),
+                                 traceIn, traceOut);
+}
+
+void SpecialFunctionHandler::handleTraceExtraPtrNestedFieldArr(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  CONSTANT_ARG(0, "the pointer", ptr);
+  CONSTANT_ARG(1, "the base offset", baseOffset);
+  CONSTANT_ARG(2, "the offset", offset);
+  CONSTANT_ARG(3, "the element width", elemWidth);
+  CONSTANT_ARG(4, "the count", count);
+  DIRECTION_ARG(6, traceIn, traceOut);
+  state.traceExtraPtrNestedFieldArr(ptr, baseOffset, offset, elemWidth * 8,
+                                    count,
+                                    readStringAtAddress(state, arguments[5]),
+                                    traceIn, traceOut);
+}
+
+#undef CONSTANT_ARG
+#undef DIRECTION_ARG

@@ -12,6 +12,7 @@
 
 #include "klee/Config/config.h"
 
+#include <cstdint>
 #include <map>
 #include <vector>
 #include <string>
@@ -78,6 +79,26 @@ namespace klee {
                                 KInstruction *target, \
                                 std::vector< ref<Expr> > &arguments)
     HANDLER(handleAbort);
+    // Call tracing (klee_trace_*)
+    bool constantArg(ExecutionState &state, const ref<Expr> &arg,
+                     const char *what, uint64_t &value);
+    bool tracingDirection(ExecutionState &state, const ref<Expr> &arg,
+                          bool &traceIn, bool &traceOut);
+    HANDLER(handleTraceRet);
+    HANDLER(handleTraceParam);
+    HANDLER(handleTraceParamPtr);
+    HANDLER(handleTraceParamPtrDirected);
+    HANDLER(handleTraceParamTaggedPtr);
+    HANDLER(handleTraceParamJustPtr);
+    HANDLER(handleTraceParamPtrFieldDirected);
+    HANDLER(handleTraceParamPtrFieldArrDirected);
+    HANDLER(handleTraceParamPtrNestedFieldDirected);
+    HANDLER(handleTraceParamPtrNestedFieldArrDirected);
+    HANDLER(handleTraceExtraPtr);
+    HANDLER(handleTraceExtraPtrField);
+    HANDLER(handleTraceExtraPtrFieldArr);
+    HANDLER(handleTraceExtraPtrNestedField);
+    HANDLER(handleTraceExtraPtrNestedFieldArr);
     HANDLER(handleAssert);
     HANDLER(handleAssertFail);
     HANDLER(handleAssume);
