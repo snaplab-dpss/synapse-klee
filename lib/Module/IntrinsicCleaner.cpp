@@ -18,6 +18,7 @@ DISABLE_WARNING_DEPRECATED_DECLARATIONS
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/MemoryBuiltins.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
@@ -420,6 +421,13 @@ bool IntrinsicCleanerPass::runOnBasicBlock(BasicBlock &b, Module &M) {
       case Intrinsic::stacksave:
       case Intrinsic::trunc:
       case Intrinsic::var_annotation:
+        // clang gives the memcpy that spills a by-value struct argument no
+        // location; the libc call it lowers to needs one in a function with
+        // debug info, or the module no longer verifies.
+        if (!ii->getDebugLoc())
+          if (DISubprogram *sp = ii->getFunction()->getSubprogram())
+            ii->setDebugLoc(
+                DILocation::get(ii->getContext(), sp->getLine(), 0, sp));
         IL->LowerIntrinsicCall(ii);
         dirty = true;
         break;
