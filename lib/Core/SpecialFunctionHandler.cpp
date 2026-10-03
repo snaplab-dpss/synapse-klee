@@ -298,7 +298,12 @@ void SpecialFunctionHandler::handleSilentExit(
     ExecutionState &state, KInstruction *target,
     std::vector<ref<Expr>> &arguments) {
   assert(arguments.size() == 1 && "invalid number of arguments to exit");
-  executor.terminateStateEarlyUser(state, "");
+  // A traced state reached the end of its path: its call path is wanted even
+  // if the program does not want a test case for it.
+  if (!state.callPath.empty())
+    executor.terminateStateOnExit(state);
+  else
+    executor.terminateStateEarlyUser(state, "");
 }
 
 void SpecialFunctionHandler::handleAssert(ExecutionState &state,
