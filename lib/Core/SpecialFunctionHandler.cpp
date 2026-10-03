@@ -139,6 +139,8 @@ static constexpr std::array handlerInfo = {
   add("klee_trace_extra_ptr_field_arr", handleTraceExtraPtrFieldArr, false),
   add("klee_trace_extra_ptr_nested_field", handleTraceExtraPtrNestedField, false),
   add("klee_trace_extra_ptr_nested_field_arr", handleTraceExtraPtrNestedFieldArr, false),
+  add("klee_forbid_access", handleForbidAccess, false),
+  add("klee_allow_access", handleAllowAccess, false),
   add("malloc", handleMalloc, true),
   add("memalign", handleMemalign, true),
   add("realloc", handleRealloc, true),
@@ -1067,3 +1069,68 @@ void SpecialFunctionHandler::handleTraceExtraPtrNestedFieldArr(
 
 #undef CONSTANT_ARG
 #undef DIRECTION_ARG
+
+/* Timed access: an object the program must not touch for a while (memory
+   lent to a library, say) is made inaccessible, and accessing it terminates
+   the state with the message given. Both calls take the whole object. */
+
+bool SpecialFunctionHandler::objectOfAccessCall(ExecutionState &state,
+                                                std::vector<ref<Expr>> &arguments,
+                                                const char *name,
+                                                ObjectPair &op) {
+  if (!isa<klee::ConstantExpr>(arguments[0]) ||
+      !isa<klee::ConstantExpr>(arguments[1])) {
+    executor.terminateStateOnUserError(
+        state, llvm::Twine(name) + ": the address and width must be constants");
+    return false;
+  }
+  if (!state.addressSpace.resolveOne(cast<klee::ConstantExpr>(arguments[0]),
+                                     op)) {
+    executor.terminateStateOnUserError(
+        state, llvm::Twine(name) + ": no object at the address");
+    return false;
+  }
+  if (op.first->size != cast<klee::ConstantExpr>(arguments[1])->getZExtValue()) {
+    executor.terminateStateOnUserError(
+        state, llvm::Twine(name) + ": the width is not the object's size");
+    return false;
+  }
+  return true;
+}
+
+void SpecialFunctionHandler::handleForbidAccess(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  ObjectPair op;
+  if (!objectOfAccessCall(state, arguments, "klee_forbid_access", op))
+    return;
+  if (op.second->readOnly) {
+    executor.terminateStateOnUserError(
+        state, "klee_forbid_access: the object is read only");
+    return;
+  }
+  if (!op.second->accessible) {
+    executor.terminateStateOnUserError(
+        state, "klee_forbid_access: the object is already inaccessible");
+    return;
+  }
+  ObjectState *os = state.addressSpace.getWriteable(op.first, op.second);
+  os->accessible = false;
+  os->inaccessibleMessage = readStringAtAddress(state, arguments[2]);
+}
+
+void SpecialFunctionHandler::handleAllowAccess(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  ObjectPair op;
+  if (!objectOfAccessCall(state, arguments, "klee_allow_access", op))
+    return;
+  if (op.second->accessible) {
+    executor.terminateStateOnUserError(
+        state, "klee_allow_access: the object is already accessible");
+    return;
+  }
+  ObjectState *os = state.addressSpace.getWriteable(op.first, op.second);
+  os->accessible = true;
+  os->inaccessibleMessage.clear();
+}

@@ -214,6 +214,12 @@ extern "C" {
                                              int offset, int el_width,
                                              int count, const char *name,
                                              TracingDirection td);
+
+  /* Timed access: until klee_allow_access, a load or store on the object at
+     ptr (the whole object: width is its size in bytes) is an error reported
+     with the message. */
+  void klee_forbid_access(void *ptr, int width, const char *message);
+  void klee_allow_access(void *ptr, int width);
 #ifdef __cplusplus
 }
 #endif

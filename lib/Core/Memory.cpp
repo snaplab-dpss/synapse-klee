@@ -121,7 +121,9 @@ ObjectState::ObjectState(const ObjectState &os)
     unflushedMask(os.unflushedMask ? new BitArray(*os.unflushedMask, os.size) : nullptr),
     updates(os.updates),
     size(os.size),
-    readOnly(false) {
+    readOnly(false),
+    accessible(os.accessible),
+    inaccessibleMessage(os.inaccessibleMessage) {
   assert(!os.readOnly && "no need to copy read only object?");
   if (os.knownSymbolics) {
     knownSymbolics = new ref<Expr>[size];

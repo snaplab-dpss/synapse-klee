@@ -10,6 +10,7 @@
 #ifndef KLEE_SPECIALFUNCTIONHANDLER_H
 #define KLEE_SPECIALFUNCTIONHANDLER_H
 
+#include "AddressSpace.h"
 #include "klee/Config/config.h"
 
 #include <cstdint>
@@ -99,6 +100,12 @@ namespace klee {
     HANDLER(handleTraceExtraPtrFieldArr);
     HANDLER(handleTraceExtraPtrNestedField);
     HANDLER(handleTraceExtraPtrNestedFieldArr);
+    // Timed access (klee_forbid_access, klee_allow_access)
+    bool objectOfAccessCall(ExecutionState &state,
+                            std::vector<ref<Expr>> &arguments,
+                            const char *name, ObjectPair &op);
+    HANDLER(handleForbidAccess);
+    HANDLER(handleAllowAccess);
     HANDLER(handleAssert);
     HANDLER(handleAssertFail);
     HANDLER(handleAssume);

@@ -4494,6 +4494,14 @@ void Executor::executeMemoryOperation(ExecutionState &state,
 
       if (inBounds) {
         const ObjectState *os = op.second;
+        if (!os->accessible) {
+          terminateStateOnProgramError(
+              state,
+              "memory error: object inaccessible (klee_forbid_access): " +
+                  os->inaccessibleMessage,
+              StateTerminationType::Ptr);
+          return;
+        }
         if (isWrite) {
           if (os->readOnly) {
             terminateStateOnProgramError(state, "memory error: object read only",

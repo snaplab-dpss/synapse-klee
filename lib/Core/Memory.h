@@ -198,6 +198,11 @@ public:
 
   bool readOnly;
 
+  /// Set by klee_forbid_access: a load or store on the object terminates the
+  /// state with the message given, until klee_allow_access is called on it.
+  bool accessible = true;
+  std::string inaccessibleMessage;
+
 public:
   /// Create a new object state for the given memory object with concrete
   /// contents. The initial contents are undefined, it is the callers
