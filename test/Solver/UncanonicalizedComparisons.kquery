@@ -1,0 +1,13 @@
+# The parser builds comparisons with the default ExprBuilder, which keeps Ne, Ugt, Uge,
+# Sgt and Sge as they are instead of rewriting them into Eq, Ult, Ule, Slt and Sle.
+# RUN: %kleaver %s > %t
+# RUN: not grep INVALID %t
+# RUN: grep -c VALID %t | grep 5
+
+array a[4] : w32 -> w8 = symbolic
+
+(query [(Eq (w32 3) (ReadLSB w32 (w32 0) a))] (Ne (w32 4) (ReadLSB w32 (w32 0) a)))
+(query [(Eq (w32 3) (ReadLSB w32 (w32 0) a))] (Ugt (ReadLSB w32 (w32 0) a) (w32 2)))
+(query [(Eq (w32 3) (ReadLSB w32 (w32 0) a))] (Uge (ReadLSB w32 (w32 0) a) (w32 3)))
+(query [(Eq (w32 4294967295) (ReadLSB w32 (w32 0) a))] (Sgt (w32 0) (ReadLSB w32 (w32 0) a)))
+(query [(Eq (w32 4294967295) (ReadLSB w32 (w32 0) a))] (Sge (w32 4294967295) (ReadLSB w32 (w32 0) a)))

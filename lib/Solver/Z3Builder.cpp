@@ -845,14 +845,51 @@ Z3ASTHandle Z3Builder::constructActual(ref<Expr> e, int *width_out) {
     return sbvLeExpr(left, right);
   }
 
-// unused due to canonicalization
-#if 0
-  case Expr::Ne:
-  case Expr::Ugt:
-  case Expr::Uge:
-  case Expr::Sgt:
-  case Expr::Sge:
-#endif
+  // Expr::create canonicalizes these away, but the default ExprBuilder (and so
+  // kleaver and any library user) builds them as they are.
+  case Expr::Ne: {
+    NeExpr *ne = cast<NeExpr>(e);
+    Z3ASTHandle left = construct(ne->left, width_out);
+    Z3ASTHandle right = construct(ne->right, width_out);
+    *width_out = 1;
+    return notExpr(eqExpr(left, right));
+  }
+
+  case Expr::Ugt: {
+    UgtExpr *ue = cast<UgtExpr>(e);
+    Z3ASTHandle left = construct(ue->left, width_out);
+    Z3ASTHandle right = construct(ue->right, width_out);
+    assert(*width_out != 1 && "uncanonicalized ugt");
+    *width_out = 1;
+    return bvLtExpr(right, left);
+  }
+
+  case Expr::Uge: {
+    UgeExpr *ue = cast<UgeExpr>(e);
+    Z3ASTHandle left = construct(ue->left, width_out);
+    Z3ASTHandle right = construct(ue->right, width_out);
+    assert(*width_out != 1 && "uncanonicalized uge");
+    *width_out = 1;
+    return bvLeExpr(right, left);
+  }
+
+  case Expr::Sgt: {
+    SgtExpr *se = cast<SgtExpr>(e);
+    Z3ASTHandle left = construct(se->left, width_out);
+    Z3ASTHandle right = construct(se->right, width_out);
+    assert(*width_out != 1 && "uncanonicalized sgt");
+    *width_out = 1;
+    return sbvLtExpr(right, left);
+  }
+
+  case Expr::Sge: {
+    SgeExpr *se = cast<SgeExpr>(e);
+    Z3ASTHandle left = construct(se->left, width_out);
+    Z3ASTHandle right = construct(se->right, width_out);
+    assert(*width_out != 1 && "uncanonicalized sge");
+    *width_out = 1;
+    return sbvLeExpr(right, left);
+  }
 
   default:
     assert(0 && "unhandled Expr type");
