@@ -220,6 +220,14 @@ extern "C" {
      with the message. */
   void klee_forbid_access(void *ptr, int width, const char *message);
   void klee_allow_access(void *ptr, int width);
+
+  /* Host files, read while executing: the program under test has no file
+     system, but a model of a function that reads a file (its name concrete)
+     can see what the file holds. The bytes written are concrete. A file that
+     cannot be read ends the state with an error. */
+  size_t klee_file_size(const char *path);
+  /* Writes the file's first size bytes to buffer, which must hold them. */
+  void klee_read_file(const char *path, void *buffer, size_t size);
 #ifdef __cplusplus
 }
 #endif

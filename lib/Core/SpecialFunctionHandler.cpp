@@ -38,7 +38,10 @@ DISABLE_WARNING_POP
 
 #include <array>
 #include <cerrno>
+#include <fstream>
 #include <sstream>
+#include <string>
+#include <vector>
 
 using namespace llvm;
 using namespace klee;
@@ -141,6 +144,8 @@ static constexpr std::array handlerInfo = {
   add("klee_trace_extra_ptr_nested_field_arr", handleTraceExtraPtrNestedFieldArr, false),
   add("klee_forbid_access", handleForbidAccess, false),
   add("klee_allow_access", handleAllowAccess, false),
+  add("klee_file_size", handleFileSize, true),
+  add("klee_read_file", handleReadFile, false),
   add("malloc", handleMalloc, true),
   add("memalign", handleMemalign, true),
   add("realloc", handleRealloc, true),
@@ -1122,6 +1127,77 @@ void SpecialFunctionHandler::handleForbidAccess(
   ObjectState *os = state.addressSpace.getWriteable(op.first, op.second);
   os->accessible = false;
   os->inaccessibleMessage = readStringAtAddress(state, arguments[2]);
+}
+
+void SpecialFunctionHandler::handleFileSize(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  if (arguments.size() != 1) {
+    executor.terminateStateOnUserError(
+        state, "Incorrect number of arguments to klee_file_size(const char*)");
+    return;
+  }
+  const std::string path = readStringAtAddress(state, arguments[0]);
+  std::ifstream file(path, std::ios::binary | std::ios::ate);
+  if (!file) {
+    executor.terminateStateOnUserError(state,
+                                       "klee_file_size: cannot read " + path);
+    return;
+  }
+  executor.bindLocal(
+      target, state,
+      ConstantExpr::create(static_cast<uint64_t>(file.tellg()),
+                           executor.kmodule->targetData->getTypeSizeInBits(
+                               target->inst->getType())));
+}
+
+void SpecialFunctionHandler::handleReadFile(
+    ExecutionState &state, KInstruction *target,
+    std::vector<ref<Expr>> &arguments) {
+  if (arguments.size() != 3) {
+    executor.terminateStateOnUserError(
+        state, "Incorrect number of arguments to "
+               "klee_read_file(const char*, void*, size_t)");
+    return;
+  }
+  const std::string path = readStringAtAddress(state, arguments[0]);
+  ref<Expr> address = executor.toUnique(state, arguments[1]);
+  ref<Expr> size = executor.toUnique(state, arguments[2]);
+  if (!isa<ConstantExpr>(address) || !isa<ConstantExpr>(size)) {
+    executor.terminateStateOnUserError(
+        state, "klee_read_file: the buffer and its size must be concrete");
+    return;
+  }
+  const uint64_t bytes = cast<ConstantExpr>(size)->getZExtValue();
+
+  ObjectPair op;
+  if (!state.addressSpace.resolveOne(cast<ConstantExpr>(address), op) ||
+      op.second->readOnly) {
+    executor.terminateStateOnUserError(
+        state, "klee_read_file: the buffer is not writable memory");
+    return;
+  }
+  const uint64_t offset =
+      cast<ConstantExpr>(op.first->getOffsetExpr(address))->getZExtValue();
+  if (offset + bytes > op.first->size) {
+    executor.terminateStateOnUserError(
+        state, "klee_read_file: the buffer is smaller than size");
+    return;
+  }
+
+  std::ifstream file(path, std::ios::binary);
+  std::vector<char> contents(bytes);
+  if (!file || !file.read(contents.data(), static_cast<std::streamsize>(bytes))) {
+    executor.terminateStateOnUserError(
+        state, "klee_read_file: cannot read " + std::to_string(bytes) +
+                   " bytes of " + path);
+    return;
+  }
+
+  ObjectState *os = state.addressSpace.getWriteable(op.first, op.second);
+  for (uint64_t i = 0; i < bytes; i++) {
+    os->write8(offset + i, static_cast<uint8_t>(contents[i]));
+  }
 }
 
 void SpecialFunctionHandler::handleAllowAccess(

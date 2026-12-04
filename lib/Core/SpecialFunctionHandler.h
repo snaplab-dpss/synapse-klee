@@ -106,6 +106,9 @@ namespace klee {
                             const char *name, ObjectPair &op);
     HANDLER(handleForbidAccess);
     HANDLER(handleAllowAccess);
+    // Host files (klee_file_size, klee_read_file)
+    HANDLER(handleFileSize);
+    HANDLER(handleReadFile);
     HANDLER(handleAssert);
     HANDLER(handleAssertFail);
     HANDLER(handleAssume);
